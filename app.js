@@ -517,8 +517,8 @@ function renderMarkers() {
 
         const latRad = parent.lat * Math.PI / 180;
         const R = 0.004 + 0.0015 * Math.floor(idx / 8);
-        const projLat = parent.lat + R * Math.cos(angle) * Math.cos(latRad);
-        const projLng = parent.lng + R * Math.sin(angle);
+        const projLat = proj.lat ?? (parent.lat + R * Math.cos(angle) * Math.cos(latRad));
+        const projLng = proj.lng ?? (parent.lng + R * Math.sin(angle));
 
         const projType    = proj.type || 'income';
         const amount      = proj.amount || 0;
@@ -553,6 +553,7 @@ function renderMarkers() {
             </div>
         `;
         const marker = L.marker([projLat, projLng], {
+            draggable: true,
             icon: L.divIcon({ html: labelHtml, className: '', iconSize: null, iconAnchor: [0, 0] })
         }).addTo(map);
 
@@ -568,37 +569,46 @@ function renderMarkers() {
         // Стрелка
         let arrow = null;
         if (arrowDirection) {
-            const t = 0.78;
-            let aLat, aLng, deg;
-            if (arrowDirection === 'incoming') {
-                // от проекта к объекту
-                aLat = projLat + (parent.lat - projLat) * t;
-                aLng = projLng + (parent.lng - projLng) * t;
-                const dx = parent.lng - projLng;
-                const dy = -(parent.lat - projLat) / Math.cos(latRad);
-                deg = Math.atan2(dy, dx) * 180 / Math.PI;
-            } else {
-                // от объекта к проекту (исходящая)
-                aLat = parent.lat + (projLat - parent.lat) * t;
-                aLng = parent.lng + (projLng - parent.lng) * t;
-                const dx = projLng - parent.lng;
-                const dy = -(projLat - parent.lat) / Math.cos(latRad);
-                deg = Math.atan2(dy, dx) * 180 / Math.PI;
-            }
             const size = isPet ? 16 : Math.max(12, Math.min(24, 10 + Math.log10(amount + 1) * 2.5));
-            arrow = L.marker([aLat, aLng], {
+            arrow = L.marker([projLat, projLng], {
                 interactive: false,
                 icon: L.divIcon({
                     className: '',
                     iconSize: [size, size],
                     iconAnchor: [size / 2, size / 2],
                     html: `<svg width="${size}" height="${size}" viewBox="0 0 14 14"
-                                style="display:block;transform:rotate(${deg}deg);">
+                                style="display:block;">
                              <path d="M0 0 L14 7 L0 14 L4 7 Z" fill="${arrowColor}"/>
                            </svg>`
                 })
             }).addTo(map);
         }
+
+        const parentPosition = L.latLng(parent.lat, parent.lng);
+        function updateProjectConnection() {
+            const projectPosition = marker.getLatLng();
+            line.setLatLngs([projectPosition, parentPosition]);
+            if (!arrow) return;
+
+            const incoming = arrowDirection === 'incoming';
+            const from = map.project(incoming ? projectPosition : parentPosition);
+            const to = map.project(incoming ? parentPosition : projectPosition);
+            const delta = to.subtract(from);
+            const angle = Math.atan2(delta.y, delta.x) * 180 / Math.PI;
+            arrow.setLatLng(map.unproject(from.add(delta.multiplyBy(0.78))));
+            arrow.getElement().firstElementChild.style.transform = `rotate(${angle}deg)`;
+        }
+
+        updateProjectConnection();
+        marker.on('drag', updateProjectConnection);
+        marker.on('dragend', () => {
+            const { lat, lng } = marker.getLatLng();
+            proj.lat = lat;
+            proj.lng = lng;
+            updateProjectConnection();
+            persist();
+            addToHistory();
+        });
 
         // Popup
         let popupContent = `<b>${escapeHtml(proj.name)}</b><br>`;
