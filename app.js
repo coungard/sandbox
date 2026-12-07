@@ -469,27 +469,9 @@ function renderMarkers() {
     objects.forEach(obj => {
         const color = TYPE_COLORS[obj.type] || '#34495e';
         const labelHtml = `<div class="object-label ${obj.type}">${escapeHtml(obj.name)}</div>`;
-
-        // --- ИЗМЕНЕНИЕ ЗДЕСЬ: добавляем draggable: true ---
         const marker = L.marker([obj.lat, obj.lng], {
-            icon: L.divIcon({ html: labelHtml, className: '', iconSize: null, iconAnchor: [0, 0] }),
-            draggable: true
+            icon: L.divIcon({ html: labelHtml, className: '', iconSize: null, iconAnchor: [0, 0] })
         }).addTo(map);
-
-        // --- ИЗМЕНЕНИЕ ЗДЕСЬ: добавляем обработчик окончания перетаскивания ---
-        marker.on('dragend', (e) => {
-            const newPos = e.target.getLatLng();
-            obj.lat = newPos.lat;
-            obj.lng = newPos.lng;
-
-            persist();          // Сохраняем новые координаты
-            addToHistory();     // Добавляем в историю отмены
-            renderMarkers();    // Перерисовываем, чтобы проекты "перелетели" на новое место
-
-            // Небольшая визуальная обратная связь (опционально)
-            console.log(`Объект "${obj.name}" перемещён`);
-        });
-        // ----------------------------------------------------
 
         const objProjects = getProjectsForObject(obj.id);
         const totalIncome = objProjects

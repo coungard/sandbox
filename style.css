@@ -299,16 +299,3 @@ body { font-family: -apple-system, Segoe UI, sans-serif; display: flex; height: 
 .flow-line-reverse { animation: flow-dash-reverse 1s linear infinite; }
 @keyframes flow-dash { to { stroke-dashoffset: -12; } }
 @keyframes flow-dash-reverse { to { stroke-dashoffset: 12; } }
-
-/* ===== Drag & Drop для объектов ===== */
-.object-label {
-    cursor: grab !important; /* Показывает, что элемент можно тащить */
-    user-select: none; /* Запрещает выделение текста при перетаскивании */
-    transition: transform 0.1s, box-shadow 0.1s;
-}
-.object-label:active {
-    cursor: grabbing !important; /* Курсор "сжатая рука" во время перетаскивания */
-    transform: scale(1.1) !important;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.4) !important;
-    z-index: 1000 !important; /* Чтобы перетаскиваемый элемент был поверх всех */
-}
