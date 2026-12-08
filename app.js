@@ -314,12 +314,14 @@ function cancelProjectForm() {
 function saveProject() {
     const name = document.getElementById('pf-name').value.trim();
     const type = document.querySelector('input[name="pf-type"]:checked').value;
-    const parentId = parseInt(document.getElementById('pf-parent').value) || null;
-    const clientId = parseInt(document.getElementById('pf-client').value) || null;
+    const parentValue = document.getElementById('pf-parent').value;
+    const clientValue = document.getElementById('pf-client').value;
+    const parentId = objects.find(o => String(o.id) === parentValue)?.id ?? null;
+    const clientId = objects.find(o => String(o.id) === clientValue)?.id ?? null;
     const desc = document.getElementById('pf-desc').value.trim();
 
     if (!name)     { alert('Введи название проекта'); return; }
-    if (!parentId) { alert('Выбери объект для привязки'); return; }
+    if (parentId === null) { alert('Выбери объект для привязки'); return; }
 
     let amount = 0, platform = null, link = null;
     if (type === 'income') {
@@ -599,7 +601,8 @@ function renderMarkers() {
         const clientLine = client ? L.polyline([marker.getLatLng(), clientPosition], {
             color: '#7c3aed',
             weight: 3,
-            dashArray: '2 7'
+            dashArray: '6 6',
+            className: isConfirmed ? 'flow-line' : ''
         }).bindTooltip(`Потенциальный клиент: ${escapeHtml(client.name)}`, { sticky: true }).addTo(map) : null;
 
         function updateProjectConnection() {
@@ -919,10 +922,16 @@ function importData(event) {
     reader.onload = (e) => {
         try {
             const data = JSON.parse(e.target.result);
-            if (data.objects && data.projects) {
+            if (Array.isArray(data.objects) && Array.isArray(data.projects)) {
                 if (!confirm(`Импортировать ${data.objects.length} объектов и ${data.projects.length} проектов?`)) return;
+                const objectIds = new Map(data.objects.map(obj => [String(obj.id), obj.id]));
+                const importedProjects = data.projects.map(project => ({
+                    ...project,
+                    parentId: objectIds.get(String(project.parentId)) ?? project.parentId,
+                    clientId: objectIds.get(String(project.clientId)) ?? project.clientId
+                }));
                 objects  = data.objects;
-                projects = data.projects;
+                projects = importedProjects;
                 persist(); addToHistory(); renderAll();
                 alert('✅ Импортировано!');
             }
