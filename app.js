@@ -264,8 +264,10 @@ function showProjectForm(projectId = null) {
     document.getElementById('edit-mode-banner').style.display = projectId ? 'block' : 'none';
 
     const parentSelect = document.getElementById('pf-parent');
-    parentSelect.innerHTML = '<option value="">Выбери объект...</option>' +
-        objects.map(o => `<option value="${o.id}">${escapeHtml(o.name)} (${escapeHtml(o.city)})</option>`).join('');
+    const clientSelect = document.getElementById('pf-client');
+    const objectOptions = objects.map(o => `<option value="${o.id}">${escapeHtml(o.name)} (${escapeHtml(o.city)})</option>`).join('');
+    parentSelect.innerHTML = '<option value="">Выбери объект...</option>' + objectOptions;
+    clientSelect.innerHTML = '<option value="">Без потенциального клиента</option>' + objectOptions;
 
     if (projectId) {
         const proj = projects.find(p => p.id === projectId);
@@ -286,6 +288,7 @@ function showProjectForm(projectId = null) {
             }
 
             document.getElementById('pf-parent').value = proj.parentId;
+            clientSelect.value = proj.clientId ?? '';
             document.getElementById('pf-desc').value   = proj.desc || '';
         }
     } else {
@@ -312,6 +315,7 @@ function saveProject() {
     const name = document.getElementById('pf-name').value.trim();
     const type = document.querySelector('input[name="pf-type"]:checked').value;
     const parentId = parseInt(document.getElementById('pf-parent').value) || null;
+    const clientId = parseInt(document.getElementById('pf-client').value) || null;
     const desc = document.getElementById('pf-desc').value.trim();
 
     if (!name)     { alert('Введи название проекта'); return; }
@@ -330,10 +334,11 @@ function saveProject() {
         if (proj) {
             proj.name = name; proj.type = type; proj.parentId = parentId; proj.desc = desc;
             proj.amount = amount; proj.platform = platform; proj.link = link;
+            proj.clientId = clientId;
         }
     } else {
         projects.push({
-            id: Date.now(), name, type, amount, platform, link, parentId, desc,
+            id: Date.now(), name, type, amount, platform, link, parentId, clientId, desc,
             status: 'confirmed',
             created: new Date().toISOString()
         });
@@ -418,6 +423,9 @@ function deleteObject(id) {
     if (!confirm('Удалить объект и все привязанные проекты?')) return;
     objects  = objects.filter(o => o.id !== id);
     projects = projects.filter(p => p.parentId !== id);
+    projects.forEach(p => {
+        if (p.clientId === id) p.clientId = null;
+    });
     persist(); addToHistory(); renderAll();
 }
 
@@ -461,6 +469,7 @@ function renderMarkers() {
         map.removeLayer(m.marker);
         map.removeLayer(m.line);
         if (m.arrow) map.removeLayer(m.arrow);
+        if (m.clientLine) map.removeLayer(m.clientLine);
     });
     objectMarkers  = {};
     projectMarkers = {};
@@ -585,9 +594,18 @@ function renderMarkers() {
         }
 
         const parentPosition = L.latLng(parent.lat, parent.lng);
+        const client = objects.find(o => o.id === proj.clientId);
+        const clientPosition = client ? L.latLng(client.lat, client.lng) : null;
+        const clientLine = client ? L.polyline([marker.getLatLng(), clientPosition], {
+            color: '#7c3aed',
+            weight: 3,
+            dashArray: '2 7'
+        }).bindTooltip(`Потенциальный клиент: ${escapeHtml(client.name)}`, { sticky: true }).addTo(map) : null;
+
         function updateProjectConnection() {
             const projectPosition = marker.getLatLng();
             line.setLatLngs([projectPosition, parentPosition]);
+            if (clientLine) clientLine.setLatLngs([projectPosition, clientPosition]);
             if (!arrow) return;
 
             const incoming = arrowDirection === 'incoming';
@@ -625,6 +643,7 @@ function renderMarkers() {
             popupContent += `<div class="popup-amount">${formatMoney(amount)}</div>`;
             popupContent += `${hasIncome ? '💸 Доход идёт в: ' : '📍 Привязан к: '}${escapeHtml(parent.name)}<br>`;
         }
+        if (client) popupContent += `<div>🎯 Потенциальный клиент: ${escapeHtml(client.name)}</div>`;
         if (proj.desc) popupContent += '<i>' + escapeHtml(proj.desc) + '</i><br>';
         popupContent += `
             <div class="popup-actions">
@@ -635,7 +654,7 @@ function renderMarkers() {
         `;
         marker.bindPopup(popupContent);
         marker.on('click', () => highlightListItem('proj-' + proj.id));
-        projectMarkers[proj.id] = { marker, line, arrow };
+        projectMarkers[proj.id] = { marker, line, arrow, clientLine };
     });
 }
 
